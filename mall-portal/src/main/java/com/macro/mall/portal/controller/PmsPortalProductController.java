@@ -57,6 +57,6 @@ public class PmsPortalProductController {
     @ResponseBody
     public CommonResult<PmsPortalProductDetail> detail(@PathVariable Long id) {
         PmsPortalProductDetail productDetail = portalProductService.detail(id);
-        return CommonResult.success(productDetail);
+        return productDetail == null ? CommonResult.validateFailed("商品不可见") : CommonResult.success(productDetail);
     }
 }

@@ -39,7 +39,15 @@ public interface EsProductService {
     /**
      * 根据关键字搜索名称或者副标题复合查询
      */
-    Page<EsProduct> search(String keyword, Long brandId, Long productCategoryId, Integer pageNum, Integer pageSize,Integer sort);
+    Page<EsProduct> search(String keyword, Long brandId, Long productCategoryId, Integer pageNum, Integer pageSize,Integer sort,Filters filters);
+
+    default Page<EsProduct> search(String keyword, Long brandId, Long categoryId,
+            Integer pageNum, Integer pageSize, Integer sort) {
+        return search(keyword,brandId,categoryId,pageNum,pageSize,sort,
+                new Filters(null,null,null,null,null,null));
+    }
+
+    record Filters(List<Long> brands,List<Long> excluded,Double min,Double max,String attribute,String value) {}
 
     /**
      * 根据商品id推荐相关商品

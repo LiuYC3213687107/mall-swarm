@@ -83,8 +83,18 @@ public class EsProductController {
                                                       @RequestParam(required = false) Long productCategoryId,
                                                       @RequestParam(required = false, defaultValue = "0") Integer pageNum,
                                                       @RequestParam(required = false, defaultValue = "5") Integer pageSize,
-                                                      @RequestParam(required = false, defaultValue = "0") Integer sort) {
-        Page<EsProduct> esProductPage = esProductService.search(keyword, brandId, productCategoryId, pageNum, pageSize, sort);
+                                                      @RequestParam(required = false, defaultValue = "0") Integer sort,
+            @RequestParam(required=false) List<Long> brandIds,
+            @RequestParam(required=false) List<Long> excludedBrandIds,
+            @RequestParam(required=false) Double minPrice,
+            @RequestParam(required=false) Double maxPrice,
+            @RequestParam(required=false) String attributeName,
+            @RequestParam(required=false) String attributeValue) {
+        if ((brandIds!=null && brandIds.size()>30) || (excludedBrandIds!=null && excludedBrandIds.size()>30)
+                || (minPrice!=null && maxPrice!=null && minPrice>maxPrice)
+                || (attributeName==null)!=(attributeValue==null)) return CommonResult.validateFailed();
+        var filters = new EsProductService.Filters(brandIds,excludedBrandIds,minPrice,maxPrice,attributeName,attributeValue);
+        Page<EsProduct> esProductPage = esProductService.search(keyword, brandId, productCategoryId, pageNum, pageSize, sort,filters);
         return CommonResult.success(CommonPage.restPage(esProductPage));
     }
 

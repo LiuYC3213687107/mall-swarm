@@ -90,24 +90,29 @@ public class EsProductServiceImpl implements EsProductService {
     }
 
     @Override
-    public Page<EsProduct> search(String keyword, Long brandId, Long productCategoryId, Integer pageNum, Integer pageSize,Integer sort) {
+    public Page<EsProduct> search(String keyword, Long brandId, Long productCategoryId, Integer pageNum, Integer pageSize,Integer sort,Filters filters) {
         Pageable pageable = PageRequest.of(pageNum, pageSize);
         NativeQueryBuilder nativeQueryBuilder = new NativeQueryBuilder();
         //分页
         nativeQueryBuilder.withPageable(pageable);
         //过滤
-        if (brandId != null || productCategoryId != null) {
-            Query boolQuery = QueryBuilders.bool(builder -> {
-                if (brandId != null) {
-                    builder.must(QueryBuilders.term(b -> b.field("brandId").value(brandId)));
-                }
-                if (productCategoryId != null) {
-                    builder.must(QueryBuilders.term(b -> b.field("productCategoryId").value(productCategoryId)));
-                }
-                return builder;
-            });
-            nativeQueryBuilder.withFilter(boolQuery);
+        // Optional index filters only. Live SKU pricing and stock are checked by Portal.
+        var filter = new BoolQuery.Builder();
+        if (brandId != null) filter.filter(q->q.term(t->t.field("brandId").value(brandId)));
+        if (productCategoryId != null) filter.filter(q->q.term(t->t.field("productCategoryId").value(productCategoryId)));
+        if (filters.brands()!=null && !filters.brands().isEmpty()) {
+            var any = new BoolQuery.Builder().minimumShouldMatch("1");
+            for (Long id:filters.brands()) any.should(q->q.term(t->t.field("brandId").value(id)));
+            filter.filter(any.build()._toQuery());
         }
+        if (filters.excluded()!=null)
+            for (Long id:filters.excluded()) filter.mustNot(q->q.term(t->t.field("brandId").value(id)));
+        if (filters.min()!=null) filter.filter(q->q.range(r->r.number(n->n.field("price").gte(filters.min()))));
+        if (filters.max()!=null) filter.filter(q->q.range(r->r.number(n->n.field("price").lte(filters.max()))));
+        if (filters.attribute()!=null) filter.filter(q->q.nested(n->n.path("attrValueList")
+                .query(v->v.bool(x->x.filter(f->f.term(t->t.field("attrValueList.name").value(filters.attribute())))
+                        .filter(f->f.term(t->t.field("attrValueList.value").value(filters.value())))))));
+        nativeQueryBuilder.withFilter(filter.build()._toQuery());
         //搜索
         if (StrUtil.isEmpty(keyword)) {
             nativeQueryBuilder.withQuery(QueryBuilders.matchAll(builder -> builder));
@@ -146,7 +151,7 @@ public class EsProductServiceImpl implements EsProductService {
             nativeQueryBuilder.withSort(Sort.by(Sort.Order.desc("price")));
         }
         //按相关度
-        nativeQueryBuilder.withSort(Sort.by(Sort.Order.desc("_score")));
+        nativeQueryBuilder.withSort(Sort.by(Sort.Order.desc("_score"), Sort.Order.asc("id")));
         NativeQuery nativeQuery = nativeQueryBuilder.build();
         LOGGER.info("DSL:{}", nativeQuery.getQuery().toString());
         SearchHits<EsProduct> searchHits = elasticsearchTemplate.search(nativeQuery, EsProduct.class);
@@ -199,6 +204,7 @@ public class EsProductServiceImpl implements EsProductService {
                     .scoreMode(FunctionScoreMode.Sum)
                     .minScore(2.0);
             nativeQueryBuilder.withQuery(builder -> builder.functionScore(functionScoreQueryBuilder.build()));
+            nativeQueryBuilder.withSort(Sort.by(Sort.Order.desc("_score"), Sort.Order.asc("id")));
             NativeQuery nativeQuery = nativeQueryBuilder.build();
             LOGGER.info("DSL:{}", nativeQuery.getQuery().toString());
             SearchHits<EsProduct> searchHits = elasticsearchTemplate.search(nativeQuery, EsProduct.class);

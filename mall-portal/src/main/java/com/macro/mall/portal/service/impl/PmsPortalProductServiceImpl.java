@@ -46,7 +46,7 @@ public class PmsPortalProductServiceImpl implements PmsPortalProductService {
         PageHelper.startPage(pageNum, pageSize);
         PmsProductExample example = new PmsProductExample();
         PmsProductExample.Criteria criteria = example.createCriteria();
-        criteria.andDeleteStatusEqualTo(0);
+        criteria.andDeleteStatusEqualTo(0).andPublishStatusEqualTo(1);
         if (StrUtil.isNotEmpty(keyword)) {
             criteria.andNameLike("%" + keyword + "%");
         }
@@ -57,14 +57,15 @@ public class PmsPortalProductServiceImpl implements PmsPortalProductService {
             criteria.andProductCategoryIdEqualTo(productCategoryId);
         }
         //1->按新品；2->按销量；3->价格从低到高；4->价格从高到低
+        example.setOrderByClause("id asc");
         if (sort == 1) {
             example.setOrderByClause("id desc");
         } else if (sort == 2) {
-            example.setOrderByClause("sale desc");
+            example.setOrderByClause("sale desc,id asc");
         } else if (sort == 3) {
-            example.setOrderByClause("price asc");
+            example.setOrderByClause("price asc,id asc");
         } else if (sort == 4) {
-            example.setOrderByClause("price desc");
+            example.setOrderByClause("price desc,id asc");
         }
         return productMapper.selectByExample(example);
     }
@@ -84,6 +85,8 @@ public class PmsPortalProductServiceImpl implements PmsPortalProductService {
         PmsPortalProductDetail result = new PmsPortalProductDetail();
         //获取商品信息
         PmsProduct product = productMapper.selectByPrimaryKey(id);
+        if (product == null || !Integer.valueOf(0).equals(product.getDeleteStatus())
+                || !Integer.valueOf(1).equals(product.getPublishStatus())) return null;
         result.setProduct(product);
         //获取品牌信息
         PmsBrand brand = brandMapper.selectByPrimaryKey(product.getBrandId());
