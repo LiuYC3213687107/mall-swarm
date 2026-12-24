@@ -30,6 +30,13 @@ import java.util.*;
 @Configuration
 public class SaTokenConfig {
 
+    @org.springframework.beans.factory.annotation.Value("${nova.orders.enabled:false}")
+    private boolean ordersEnabled;
+    @org.springframework.beans.factory.annotation.Value("${NOVA_AGENT_EXCHANGE_KEY:}")
+    private String agentKey;
+    @org.springframework.beans.factory.annotation.Value("${NOVA_TOOLS_EXCHANGE_KEY:}")
+    private String toolsKey;
+
     @Autowired
     private RedisTemplate<String, Object> redisTemplate;
 
@@ -47,6 +54,17 @@ public class SaTokenConfig {
                 .setAuth(obj -> {
                     // 对于OPTIONS预检请求直接放行
                     SaRouter.match(SaHttpMethod.OPTIONS).stop();
+                    var request = SaHolder.getRequest();
+                    String path = request.getRequestPath();
+                    if (ordersEnabled && "POST".equals(request.getMethod()) &&
+                            path.matches("/mall-portal/order/agent/(exchange|access|search|detail|logistics)")) {
+                        String expected = path.endsWith("/exchange") ? agentKey : toolsKey;
+                        String actual = request.getHeader("X-Nova-Service");
+                        if (expected.matches("[a-f0-9]{64}") && actual != null &&
+                                java.security.MessageDigest.isEqual(expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                                        actual.getBytes(java.nio.charset.StandardCharsets.UTF_8))) return;
+                        throw new IllegalArgumentException("ACCESS_DENIED");
+                    }
                     // 登录认证：商城前台会员认证
                     SaRouter.match("/mall-portal/**", r -> StpMemberUtil.checkLogin()).stop();
                     // 登录认证：管理后台用户认证

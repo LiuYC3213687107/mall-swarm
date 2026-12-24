@@ -86,7 +86,7 @@ public class OmsPortalOrderController {
     @ResponseBody
     public CommonResult<OmsOrderDetail> detail(@PathVariable Long orderId) {
         OmsOrderDetail orderDetail = portalOrderService.detail(orderId);
-        return CommonResult.success(orderDetail);
+        return orderDetail == null ? CommonResult.validateFailed("订单不可见") : CommonResult.success(orderDetail);
     }
 
     @Operation(summary = "用户取消订单")

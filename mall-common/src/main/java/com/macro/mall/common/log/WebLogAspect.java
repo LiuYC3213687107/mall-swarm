@@ -63,6 +63,14 @@ public class WebLogAspect {
         Signature signature = joinPoint.getSignature();
         MethodSignature methodSignature = (MethodSignature) signature;
         Method method = methodSignature.getMethod();
+        // Never serialize login credentials, order arguments, access grants or member responses.
+        if (method.getDeclaringClass().getPackageName().equals("com.macro.mall.portal.controller")
+                && (method.getDeclaringClass().getSimpleName().contains("Member")
+                || method.getDeclaringClass().getSimpleName().contains("Order"))) {
+            LOGGER.info("operation={}.{} elapsedMs={}", method.getDeclaringClass().getSimpleName(),
+                    method.getName(), System.currentTimeMillis() - startTime);
+            return result;
+        }
         if (method.isAnnotationPresent(Operation.class)) {
             Operation log = method.getAnnotation(Operation.class);
             webLog.setDescription(log.summary());

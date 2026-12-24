@@ -110,3 +110,11 @@ sa-token:
   jwt-secret-key: sa-secret-key123
   # 是否打印banner
   is-print: false
+
+# Prevent MyBatis parameter logs from recording order numbers and member identifiers.
+logging:
+  level:
+    com.macro.mall.mapper: INFO
+    com.macro.mall.portal.dao: INFO
+    org.springframework.data.redis: INFO
+    io.lettuce.core: INFO

@@ -363,7 +363,7 @@ public class OmsPortalOrderServiceImpl implements OmsPortalOrderService {
         if(status!=null){
             criteria.andStatusEqualTo(status);
         }
-        orderExample.setOrderByClause("create_time desc");
+        orderExample.setOrderByClause("create_time desc,id desc");
         List<OmsOrder> orderList = orderMapper.selectByExample(orderExample);
         CommonPage<OmsOrder> orderPage = CommonPage.restPage(orderList);
         //设置分页信息
@@ -394,7 +394,11 @@ public class OmsPortalOrderServiceImpl implements OmsPortalOrderService {
 
     @Override
     public OmsOrderDetail detail(Long orderId) {
-        OmsOrder omsOrder = orderMapper.selectByPrimaryKey(orderId);
+        var owned = com.macro.mall.portal.service.MemberOrders.owned(
+                memberService.getCurrentMember().getId(), List.of(orderId));
+        var orders = orderMapper.selectByExample(owned);
+        if (orders.isEmpty()) return null;
+        OmsOrder omsOrder = orders.get(0);
         OmsOrderItemExample example = new OmsOrderItemExample();
         example.createCriteria().andOrderIdEqualTo(orderId);
         List<OmsOrderItem> orderItemList = orderItemMapper.selectByExample(example);
