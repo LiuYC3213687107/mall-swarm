@@ -42,11 +42,6 @@ public interface UmsMemberService {
     UmsMember getCurrentMember();
 
     /**
-     * 根据会员id修改会员积分
-     */
-    void updateIntegration(Long id,Integer integration);
-
-    /**
      * 登录后获取token
      */
     SaTokenInfo login(String username, String password);

@@ -34,14 +34,14 @@ public interface OmsPortalOrderService {
     /**
      * 自动取消超时订单
      */
-    @Transactional
     Integer cancelTimeOutOrder();
 
     /**
      * 取消单个超时订单
      */
-    @Transactional
     void cancelOrder(Long orderId);
+
+    boolean cancelUserOrder(Long orderId);
 
     /**
      * 发送延迟消息取消订单
@@ -72,5 +72,5 @@ public interface OmsPortalOrderService {
      * 根据orderSn来实现的支付成功逻辑
      */
     @Transactional
-    void paySuccessByOrderSn(String orderSn, Integer payType);
+    void paySuccessByOrderSn(String orderSn, Integer payType, java.math.BigDecimal amount);
 }

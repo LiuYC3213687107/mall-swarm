@@ -136,15 +136,6 @@ public class UmsMemberServiceImpl implements UmsMemberService {
     }
 
     @Override
-    public void updateIntegration(Long id, Integer integration) {
-        UmsMember record=new UmsMember();
-        record.setId(id);
-        record.setIntegration(integration);
-        memberMapper.updateByPrimaryKeySelective(record);
-        memberCacheService.delMember(id);
-    }
-
-    @Override
     public SaTokenInfo login(String username, String password) {
         if(StrUtil.isEmpty(username)||StrUtil.isEmpty(password)){
             Asserts.fail("用户名或密码不能为空！");

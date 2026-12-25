@@ -4,6 +4,7 @@ import com.macro.mall.model.*;
 import com.macro.mall.portal.service.*;
 import com.macro.mall.portal.service.MemberOrders.*;
 import com.macro.mall.portal.service.OrderGrants.*;
+import com.macro.mall.transaction.OrderCloseService.*;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -17,6 +18,9 @@ import java.util.*;
 @RequestMapping("/order")
 @ConditionalOnProperty(name = "nova.orders.enabled", havingValue = "true")
 public class AgentOrderController {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.macro.mall.transaction.OrderCloseService transitions;
+
     private final OrderGrants grants;
     private final MemberOrders orders;
     private final String agentKey, toolsKey;
@@ -170,5 +174,51 @@ public class AgentOrderController {
         data.put("shipped", time(o.getDeliveryTime()));
         data.put("received", time(o.getReceiveTime()));
         return ok(data);
+    }
+
+    @Value("${nova.cancellation.enabled:false}")
+    private boolean enabled;
+
+    public record Command(
+            String access,
+            String ref,
+            Reason reason,
+            UUID operation,
+            Long version,
+            String digest) {}
+
+    @PostMapping("/agent/cancellation/{action:preview|execute}")
+    public Object cancel(
+            @RequestHeader("X-Nova-Service") String key,
+            @PathVariable String action,
+            @RequestBody Command q) {
+        service(key, toolsKey);
+        if (!enabled) throw new Rejected(403);
+        var auth = grants.verify(q.access, OrderGrants.CANCEL);
+        long owner = auth.grant().owner(), id = grants.resolve(auth, q.ref);
+        try {
+            if (action.equals("preview")) return ok(transitions.preview(id, owner, q.reason));
+            return ok(
+                    transitions.close(
+                            id,
+                            owner,
+                            Source.AGENT,
+                            q.reason,
+                            q.operation,
+                            q.version,
+                            q.digest,
+                            "AGENT"));
+        } catch (Invisible e) {
+            throw new Rejected(404);
+        } catch (Conflict e) {
+            throw new Rejected(409);
+        }
+    }
+
+    @PostMapping("/agent/operations/result")
+    public Object result(@RequestHeader("X-Nova-Service") String key, @RequestBody Command q) {
+        service(key, toolsKey);
+        if (q.operation == null) throw new Rejected(403);
+        return ok(transitions.result(q.operation, OrderGrants.valid(q.digest)));
     }
 }

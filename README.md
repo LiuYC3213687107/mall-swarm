@@ -174,3 +174,10 @@ mall
 [Apache License 2.0](https://github.com/macrozheng/mall-swarm/blob/master/LICENSE)
 
 Copyright (c) 2018-2026 macrozheng
+## 6.5.4 订单关闭
+
+部署 Portal、Admin 前先备份并执行一次 `document/sql/order-cancellation.sql`。迁移后必须同时更新所有写入方，旧版本按主键改状态会绕过条件更新。即使未启用 Agent 写入，商城交易路径也依赖这些字段和表。存量待支付订单默认为 UNKNOWN，需逐单核对渠道状态、积分和用券流水，禁止批量改成 LOCAL。关闭功能时保留业务回执及核实路径。
+
+Portal 通过 `NOVA_CANCELLATION_ENABLED=true` 开启取消委托和商城预览、执行端点。沿用 6.5.3 网关、Portal 和两个服务密钥的配置。创建外部支付后保守阻断取消。关闭后到账进入 oms_payment_review，需人工处置。原 /order/paySuccess 模拟支付仅在隔离开发环境显式开启 `NOVA_PAYMENT_SIMULATION=true` 时可用。原 HTTP 超时扫描和单笔延迟投递入口已移除，内部消费者及扫描服务复用统一事务。
+
+OrderCloseTest 只允许回环地址的 nova_cancel_test，需预先导入商城表及迁移，提供 NOVA_CANCEL_JDBC、NOVA_CANCEL_USER、NOVA_CANCEL_PASSWORD。测试会重置指定夹具。消息测试另需连接使用同一隔离库的 Portal 和一次性 RabbitMQ，用户 fixture，设置 NOVA_CANCEL_AMQP_PORT 与 NOVA_CANCEL_AMQP_PASSWORD。禁止指向共享队列。

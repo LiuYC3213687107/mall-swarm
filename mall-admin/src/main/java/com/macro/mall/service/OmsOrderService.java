@@ -25,7 +25,6 @@ public interface OmsOrderService {
     /**
      * 批量关闭订单
      */
-    @Transactional
     int close(List<Long> ids, String note);
 
     /**

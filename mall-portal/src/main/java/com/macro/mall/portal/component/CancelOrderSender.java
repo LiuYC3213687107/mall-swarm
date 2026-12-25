@@ -30,6 +30,6 @@ public class CancelOrderSender {
                 return message;
             }
         });
-        LOGGER.info("send orderId:{}",orderId);
+        LOGGER.info("Timeout scheduled");
     }
 }

@@ -13,6 +13,10 @@ import java.util.*;
 
 @Service
 public class OrderGrants {
+    @org.springframework.beans.factory.annotation.Value("${nova.cancellation.enabled:false}")
+    private boolean cancellation;
+
+    public static final String CANCEL = "order:cancel:self";
     public static final String READ = "order:read:self", TRACK = "logistics:read:self";
     private static final String PREFIX = "nova:order:v1:";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -97,8 +101,11 @@ public class OrderGrants {
     }
 
     public String issue(String session, Set<String> scopes) {
-        if (scopes == null || scopes.isEmpty() || !Set.of(READ, TRACK).containsAll(scopes))
-            throw new Rejected(403);
+        if (scopes == null
+                || scopes.isEmpty()
+                || !(cancellation ? Set.of(READ, TRACK, CANCEL) : Set.of(READ, TRACK))
+                        .containsAll(scopes)
+                || scopes.contains(CANCEL) && !scopes.contains(READ)) throw new Rejected(403);
         long owner = StpMemberUtil.getLoginIdAsLong();
         String login = hash(StpMemberUtil.getTokenValue());
         String key = PREFIX + "session" + valid(session);

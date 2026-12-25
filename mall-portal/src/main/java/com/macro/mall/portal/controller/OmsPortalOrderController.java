@@ -45,28 +45,16 @@ public class OmsPortalOrderController {
         return CommonResult.success(result, "下单成功");
     }
 
-    @Operation(summary = "用户支付成功的回调")
+    @org.springframework.beans.factory.annotation.Value("${nova.payment.simulation:false}")
+    private boolean simulation;
+
+    @Operation(summary = "仅测试环境模拟支付成功")
     @RequestMapping(value = "/paySuccess", method = RequestMethod.POST)
     @ResponseBody
     public CommonResult paySuccess(@RequestParam Long orderId,@RequestParam Integer payType) {
+        if (!simulation) return CommonResult.failed("模拟支付未启用");
         Integer count = portalOrderService.paySuccess(orderId,payType);
-        return CommonResult.success(count, "支付成功");
-    }
-
-    @Operation(summary = "自动取消超时订单")
-    @RequestMapping(value = "/cancelTimeOutOrder", method = RequestMethod.POST)
-    @ResponseBody
-    public CommonResult cancelTimeOutOrder() {
-        portalOrderService.cancelTimeOutOrder();
-        return CommonResult.success(null);
-    }
-
-    @Operation(summary = "取消单个超时订单")
-    @RequestMapping(value = "/cancelOrder", method = RequestMethod.POST)
-    @ResponseBody
-    public CommonResult cancelOrder(Long orderId) {
-        portalOrderService.sendDelayMessageCancelOrder(orderId);
-        return CommonResult.success(null);
+        return count > 0 ? CommonResult.success(count, "支付成功") : CommonResult.failed("订单状态已变化");
     }
 
     @Operation(summary = "按状态分页获取用户订单列表")
@@ -93,8 +81,7 @@ public class OmsPortalOrderController {
     @RequestMapping(value = "/cancelUserOrder", method = RequestMethod.POST)
     @ResponseBody
     public CommonResult cancelUserOrder(Long orderId) {
-        portalOrderService.cancelOrder(orderId);
-        return CommonResult.success(null);
+        return portalOrderService.cancelUserOrder(orderId) ? CommonResult.success(null) : CommonResult.failed("订单不可取消");
     }
 
     @Operation(summary = "用户确认收货")

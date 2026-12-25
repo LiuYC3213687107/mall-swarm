@@ -1,5 +1,6 @@
 package com.macro.mall.service.impl;
 
+import com.macro.mall.transaction.OrderCloseService.*;
 import com.github.pagehelper.PageHelper;
 import com.macro.mall.dao.OmsOrderDao;
 import com.macro.mall.dao.OmsOrderOperateHistoryDao;
@@ -23,6 +24,9 @@ import java.util.stream.Collectors;
  */
 @Service
 public class OmsOrderServiceImpl implements OmsOrderService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.macro.mall.transaction.OrderCloseService transitions;
+
     @Autowired
     private OmsOrderMapper orderMapper;
     @Autowired
@@ -59,21 +63,13 @@ public class OmsOrderServiceImpl implements OmsOrderService {
 
     @Override
     public int close(List<Long> ids, String note) {
-        OmsOrder record = new OmsOrder();
-        record.setStatus(4);
-        OmsOrderExample example = new OmsOrderExample();
-        example.createCriteria().andDeleteStatusEqualTo(0).andIdIn(ids);
-        int count = orderMapper.updateByExampleSelective(record, example);
-        List<OmsOrderOperateHistory> historyList = ids.stream().map(orderId -> {
-            OmsOrderOperateHistory history = new OmsOrderOperateHistory();
-            history.setOrderId(orderId);
-            history.setCreateTime(new Date());
-            history.setOperateMan("后台管理员");
-            history.setOrderStatus(4);
-            history.setNote("订单关闭:"+note);
-            return history;
-        }).collect(Collectors.toList());
-        orderOperateHistoryDao.insertList(historyList);
+        int count=0;
+        for(Long id : new java.util.LinkedHashSet<>(ids)) {
+            var op=java.util.UUID.nameUUIDFromBytes(("admin:"+id).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            try {
+                if("CLOSED".equals(transitions.close(id,null,Source.ADMIN,null,op,null,null,note == null ? "ADMIN" : note.substring(0, Math.min(100,note.length()))).result())) count++;
+            } catch (Invisible ignored) { /* stale selection */ }
+        }
         return count;
     }
 
@@ -82,7 +78,7 @@ public class OmsOrderServiceImpl implements OmsOrderService {
         OmsOrder record = new OmsOrder();
         record.setDeleteStatus(1);
         OmsOrderExample example = new OmsOrderExample();
-        example.createCriteria().andDeleteStatusEqualTo(0).andIdIn(ids);
+        example.createCriteria().andDeleteStatusEqualTo(0).andStatusIn(java.util.List.of(3,4)).andIdIn(ids);
         return orderMapper.updateByExampleSelective(record, example);
     }
 
@@ -117,6 +113,7 @@ public class OmsOrderServiceImpl implements OmsOrderService {
 
     @Override
     public int updateMoneyInfo(OmsMoneyInfoParam moneyInfoParam) {
+        if (!transitions.beginPriceChange(moneyInfoParam.getOrderId())) return 0;
         OmsOrder order = new OmsOrder();
         order.setId(moneyInfoParam.getOrderId());
         order.setFreightAmount(moneyInfoParam.getFreightAmount());

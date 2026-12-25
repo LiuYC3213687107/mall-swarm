@@ -9,7 +9,6 @@ import com.alipay.api.request.AlipayTradePagePayRequest;
 import com.alipay.api.request.AlipayTradeQueryRequest;
 import com.alipay.api.request.AlipayTradeWapPayRequest;
 import com.alipay.api.response.AlipayTradeQueryResponse;
-import com.macro.mall.mapper.OmsOrderMapper;
 import com.macro.mall.portal.config.AlipayConfig;
 import com.macro.mall.portal.domain.AliPayParam;
 import com.macro.mall.portal.service.AlipayService;
@@ -29,16 +28,19 @@ import java.util.Map;
 @Slf4j
 @Service
 public class AlipayServiceImpl implements AlipayService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.macro.mall.transaction.OrderCloseService transitions;
+
     @Autowired
     private AlipayConfig alipayConfig;
     @Autowired
     private AlipayClient alipayClient;
     @Autowired
-    private OmsOrderMapper orderMapper;
-    @Autowired
     private OmsPortalOrderService portalOrderService;
     @Override
     public String pay(AliPayParam aliPayParam) {
+        transitions.external(aliPayParam.getOutTradeNo(),com.macro.mall.portal.util.StpMemberUtil.getLoginIdAsLong(),
+            new java.math.BigDecimal(String.valueOf(aliPayParam.getTotalAmount())));
         AlipayTradePagePayRequest request = new AlipayTradePagePayRequest();
         if(StrUtil.isNotEmpty(alipayConfig.getNotifyUrl())){
             //异步接收地址，公网可访问
@@ -79,13 +81,13 @@ public class AlipayServiceImpl implements AlipayService {
             log.error("支付回调签名校验异常！",e);
             e.printStackTrace();
         }
-        if (signVerified) {
+        if (signVerified && alipayConfig.getAppId().equals(params.get("app_id"))) {
             String tradeStatus = params.get("trade_status");
             if("TRADE_SUCCESS".equals(tradeStatus)){
                 result = "success";
                 log.info("notify方法被调用了，tradeStatus:{}",tradeStatus);
                 String outTradeNo = params.get("out_trade_no");
-                portalOrderService.paySuccessByOrderSn(outTradeNo,1);
+                portalOrderService.paySuccessByOrderSn(outTradeNo,1,new java.math.BigDecimal(params.get("total_amount")));
             }else{
                 log.warn("订单未支付成功，trade_status:{}",tradeStatus);
             }
@@ -120,7 +122,7 @@ public class AlipayServiceImpl implements AlipayService {
         if(response.isSuccess()){
             log.info("查询支付宝账单成功！");
             if("TRADE_SUCCESS".equals(response.getTradeStatus())){
-                portalOrderService.paySuccessByOrderSn(outTradeNo,1);
+                portalOrderService.paySuccessByOrderSn(response.getOutTradeNo(),1,new java.math.BigDecimal(response.getTotalAmount()));
             }
         } else {
             log.error("查询支付宝账单失败！");
@@ -131,6 +133,8 @@ public class AlipayServiceImpl implements AlipayService {
 
     @Override
     public String webPay(AliPayParam aliPayParam) {
+        transitions.external(aliPayParam.getOutTradeNo(),com.macro.mall.portal.util.StpMemberUtil.getLoginIdAsLong(),
+            new java.math.BigDecimal(String.valueOf(aliPayParam.getTotalAmount())));
         AlipayTradeWapPayRequest request = new AlipayTradeWapPayRequest ();
         if(StrUtil.isNotEmpty(alipayConfig.getNotifyUrl())){
             //异步接收地址，公网可访问

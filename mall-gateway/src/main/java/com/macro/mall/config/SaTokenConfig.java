@@ -57,7 +57,7 @@ public class SaTokenConfig {
                     var request = SaHolder.getRequest();
                     String path = request.getRequestPath();
                     if (ordersEnabled && "POST".equals(request.getMethod()) &&
-                            path.matches("/mall-portal/order/agent/(exchange|access|search|detail|logistics)")) {
+                            path.matches("/mall-portal/order/agent/(exchange|access|search|detail|logistics|cancellation/preview|cancellation/execute|operations/result)")) {
                         String expected = path.endsWith("/exchange") ? agentKey : toolsKey;
                         String actual = request.getHeader("X-Nova-Service");
                         if (expected.matches("[a-f0-9]{64}") && actual != null &&
