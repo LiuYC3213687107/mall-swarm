@@ -29,4 +29,5 @@ public class OmsUpdateStatusParam {
     private String receiveMan;
     @Schema(title = "申请状态：1->退货中；2->已完成；3->已拒绝")
     private Integer status;
+    private String publicReason;
 }

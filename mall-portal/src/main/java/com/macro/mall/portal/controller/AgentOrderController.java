@@ -92,7 +92,8 @@ public class AgentOrderController {
         return d == null ? null : d.toInstant().toString();
     }
 
-    private Map<String, Object> project(Purchase purchase, String ref, String level) {
+    private Map<String, Object> project(
+            Purchase purchase, String ref, String level, Access access) {
         var o = purchase.order();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("order_ref", ref);
@@ -111,6 +112,15 @@ public class AgentOrderController {
                                         line.put("name", i.getProductName());
                                         line.put("quantity", i.getProductQuantity());
                                         if (!level.equals("SUMMARY")) {
+                                            if (i.getProductSkuId() != null && i.getId() != null)
+                                                line.put(
+                                                        "lineRef",
+                                                        grants.line(
+                                                                access,
+                                                                ref,
+                                                                o.getId(),
+                                                                i.getId(),
+                                                                i.getProductSkuId()));
                                             line.put("product", i.getProductId());
                                             line.put("sku", i.getProductSkuId());
                                             line.put("price", i.getProductPrice());
@@ -153,7 +163,8 @@ public class AgentOrderController {
                                             project(
                                                     p,
                                                     grants.reference(a, batch, p.order().getId()),
-                                                    "SUMMARY"))
+                                                    "SUMMARY",
+                                                    a))
                             .toList();
             return ok(Map.of("batch", batch, "rows", rows, "more", page.more()));
         }
@@ -164,7 +175,7 @@ public class AgentOrderController {
             if (q.level == null
                     || !Set.of("SUMMARY", "DETAIL", "ITEMS", "PAYMENT").contains(q.level))
                 throw new Rejected(403);
-            return ok(project(result.get(0), q.ref, q.level));
+            return ok(project(result.get(0), q.ref, q.level, a));
         }
         OmsOrder o = result.get(0).order();
         Map<String, Object> data = new LinkedHashMap<>();

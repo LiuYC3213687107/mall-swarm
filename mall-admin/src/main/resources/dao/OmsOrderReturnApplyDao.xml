@@ -17,7 +17,7 @@
         FROM
         oms_order_return_apply
         WHERE
-        1 = 1
+        archived = 0
         <if test="queryParam.id!=null">
             AND id = #{queryParam.id}
         </if>

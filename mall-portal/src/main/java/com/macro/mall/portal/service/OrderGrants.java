@@ -16,6 +16,11 @@ public class OrderGrants {
     @org.springframework.beans.factory.annotation.Value("${nova.cancellation.enabled:false}")
     private boolean cancellation;
 
+    @org.springframework.beans.factory.annotation.Value("${nova.returns.enabled:false}")
+    private boolean returns;
+
+    public static final String CREATE = "return:create:self", STATUS = "return:read:self";
+
     public static final String CANCEL = "order:cancel:self";
     public static final String READ = "order:read:self", TRACK = "logistics:read:self";
     private static final String PREFIX = "nova:order:v1:";
@@ -92,7 +97,8 @@ public class OrderGrants {
                 kind.equals("ticket")
                         ? redis.opsForValue().getAndDelete(key)
                         : redis.opsForValue().get(key);
-        if (data == null) throw new Rejected(kind.equals("ref") ? 410 : 401);
+        if (data == null)
+            throw new Rejected((kind.equals("ref") || kind.equals("line")) ? 410 : 401);
         try {
             return mapper.readValue(data, type);
         } catch (java.io.IOException e) {
@@ -101,11 +107,14 @@ public class OrderGrants {
     }
 
     public String issue(String session, Set<String> scopes) {
+        Set<String> enabled = new HashSet<>(Set.of(READ, TRACK));
+        if (cancellation) enabled.add(CANCEL);
+        if (returns) enabled.addAll(Set.of(CREATE, STATUS));
         if (scopes == null
                 || scopes.isEmpty()
-                || !(cancellation ? Set.of(READ, TRACK, CANCEL) : Set.of(READ, TRACK))
-                        .containsAll(scopes)
-                || scopes.contains(CANCEL) && !scopes.contains(READ)) throw new Rejected(403);
+                || !enabled.containsAll(scopes)
+                || (scopes.contains(CANCEL) || scopes.contains(CREATE)) && !scopes.contains(READ))
+            throw new Rejected(403);
         long owner = StpMemberUtil.getLoginIdAsLong();
         String login = hash(StpMemberUtil.getTokenValue());
         String key = PREFIX + "session" + valid(session);
@@ -203,5 +212,52 @@ public class OrderGrants {
                 || !r.session.equals(g.session)
                 || !r.task.equals(a.task)) throw new Rejected(404);
         return r.order;
+    }
+
+    public record Line(
+            long owner,
+            String epoch,
+            String session,
+            String task,
+            String batch,
+            long order,
+            long item,
+            long sku,
+            long expires) {}
+
+    public String line(Access a, String batch, long order, long item, long sku) {
+        var g = a.grant;
+        return save(
+                "line",
+                new Line(
+                        g.owner,
+                        g.epoch,
+                        g.session,
+                        a.task,
+                        batch,
+                        order,
+                        item,
+                        sku,
+                        System.currentTimeMillis() + 1800000),
+                1800000);
+    }
+
+    public Line resolveLine(Access a, String ref) {
+        var l = load("line", ref, Line.class);
+        var g = a.grant;
+        if (l.owner != g.owner
+                || !l.epoch.equals(g.epoch)
+                || !l.session.equals(g.session)
+                || !l.task.equals(a.task)) throw new Rejected(404);
+        return l;
+    }
+
+    public Line memberLine(String ref) {
+        var l = load("line", ref, Line.class);
+        if (l.owner != StpMemberUtil.getLoginIdAsLong()
+                || !l.epoch.startsWith(hash(l.owner + ":" + hash(StpMemberUtil.getTokenValue())))
+                || !l.epoch.equals(redis.opsForValue().get(PREFIX + "session" + l.session)))
+            throw new Rejected(404);
+        return l;
     }
 }

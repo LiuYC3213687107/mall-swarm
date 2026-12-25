@@ -18,6 +18,7 @@
     </parent>
 
     <dependencies>
+        <dependency><groupId>io.minio</groupId><artifactId>minio</artifactId></dependency>
         <dependency>
             <groupId>com.macro.mall</groupId>
             <artifactId>mall-mbg</artifactId>

@@ -181,3 +181,11 @@ Copyright (c) 2018-2026 macrozheng
 Portal 通过 `NOVA_CANCELLATION_ENABLED=true` 开启取消委托和商城预览、执行端点。沿用 6.5.3 网关、Portal 和两个服务密钥的配置。创建外部支付后保守阻断取消。关闭后到账进入 oms_payment_review，需人工处置。原 /order/paySuccess 模拟支付仅在隔离开发环境显式开启 `NOVA_PAYMENT_SIMULATION=true` 时可用。原 HTTP 超时扫描和单笔延迟投递入口已移除，内部消费者及扫描服务复用统一事务。
 
 OrderCloseTest 只允许回环地址的 nova_cancel_test，需预先导入商城表及迁移，提供 NOVA_CANCEL_JDBC、NOVA_CANCEL_USER、NOVA_CANCEL_PASSWORD。测试会重置指定夹具。消息测试另需连接使用同一隔离库的 Portal 和一次性 RabbitMQ，用户 fixture，设置 NOVA_CANCEL_AMQP_PORT 与 NOVA_CANCEL_AMQP_PASSWORD。禁止指向共享队列。
+
+## NovaMall 6.5.5 售后
+
+升级 Portal 和 Admin 前，先备份并检查历史申请，在 order-cancellation.sql 之后执行一次 [order-returns.sql](document/sql/order-returns.sql)。原页面提交和后台审核也依赖新增字段。迁移末尾列出的历史记录需要人工核实会员、原订单行和金额，不能按用户名自动关联。进行中申请按订单行唯一，拒绝记录仅归档。
+
+Gateway、Portal 启用 NOVA_ORDERS_ENABLED，Portal 另设 NOVA_RETURNS_ENABLED=true。预先创建私有 MinIO 桶 nova-private-returns，配置 NOVA_PROOF_ENDPOINT、NOVA_PROOF_ACCESS、NOVA_PROOF_SECRET 和可选 NOVA_PROOF_BUCKET。上传限制建议单文件 2MB、请求 7MB，最多三张 JPEG 或 PNG。按退货原因配置 needs_proof、needs_description。
+
+会员通过 POST /returnApply/draft 的表单正文提供 line_ref、name、phone、可选 description 和 files。新草稿替换同一任务同一订单行的旧资料。旧 /returnApply/create 不接受外链图片，商品重复时传 orderItemId。POST /returnApply/mine 查询本人申请。停用新申请时保留订单授权与内部操作查证路由。状态 2 表示商家确认收货，资金到账需要独立证据。
