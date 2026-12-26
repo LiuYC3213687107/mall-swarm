@@ -66,10 +66,14 @@ public class WebLogAspect {
         MethodSignature methodSignature = (MethodSignature) signature;
         Method method = methodSignature.getMethod();
         // Never serialize login credentials, order arguments, access grants or member responses.
-        if (method.getDeclaringClass().getPackageName().equals("com.macro.mall.portal.controller")
-                && (method.getDeclaringClass().getSimpleName().contains("Member")
-                        || method.getDeclaringClass().getSimpleName().contains("Order")
-                        || method.getDeclaringClass().getSimpleName().contains("Return"))) {
+        String controller = method.getDeclaringClass().getSimpleName();
+        String controllerPackage = method.getDeclaringClass().getPackageName();
+        boolean sensitiveAdmin = controllerPackage.equals("com.macro.mall.controller")
+                && (controller.startsWith("Ums") || controller.startsWith("Oms"));
+        boolean sensitivePortal = controllerPackage.equals("com.macro.mall.portal.controller")
+                && (controller.contains("Member") || controller.contains("Order")
+                        || controller.contains("Return"));
+        if (sensitiveAdmin || sensitivePortal) {
             LOGGER.info(
                     "operation={}.{} elapsedMs={}",
                     method.getDeclaringClass().getSimpleName(),

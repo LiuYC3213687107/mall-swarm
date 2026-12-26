@@ -26,13 +26,27 @@ class OrderCloseTest {
     UUID op;
     Preview initial;
 
+    // Synchronize all callers but bound physical connections to the disposable instance.
+    static com.alibaba.druid.pool.DruidDataSource ds;
+
+    @BeforeAll
+    static void connect() {
+        ds = new com.alibaba.druid.pool.DruidDataSource();
+        ds.setUrl(System.getenv("NOVA_CANCEL_JDBC"));
+        ds.setUsername(System.getenv("NOVA_CANCEL_USER"));
+        ds.setPassword(System.getenv("NOVA_CANCEL_PASSWORD"));
+        ds.setMaxActive(8);
+        ds.setMaxWait(25000);
+        ds.setTestWhileIdle(false);
+    }
+
+    @AfterAll
+    static void disconnect() {
+        if (ds != null) ds.close();
+    }
+
     @BeforeEach
     void seed() {
-        var ds =
-                new DriverManagerDataSource(
-                        System.getenv("NOVA_CANCEL_JDBC"),
-                        System.getenv("NOVA_CANCEL_USER"),
-                        System.getenv("NOVA_CANCEL_PASSWORD"));
         db = new JdbcTemplate(ds);
         tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
         service = new OrderCloseService(db, e -> {});
@@ -312,6 +326,47 @@ class OrderCloseTest {
                                     + " close_source='SYSTEM_TIMEOUT'"));
             assertEquals("ORDER_NOT_CANCELABLE", close(Source.AGENT).result());
             once();
+        } finally {
+            broker.destroy();
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "NOVA_CANCEL_CONSUMER_LOG", matches = ".+")
+    void delayedCloseRace() throws Exception {
+        var log = java.nio.file.Path.of(System.getenv("NOVA_CANCEL_CONSUMER_LOG"));
+        long offset = java.nio.file.Files.size(log);
+        var broker = new org.springframework.amqp.rabbit.connection.CachingConnectionFactory(
+                "127.0.0.1", Integer.parseInt(System.getenv("NOVA_CANCEL_AMQP_PORT")));
+        broker.setUsername("fixture");
+        broker.setPassword(System.getenv("NOVA_CANCEL_AMQP_PASSWORD"));
+        try {
+            db.update("insert into oms_order_setting(id,normal_order_overtime) values(1,30) on duplicate key update normal_order_overtime=30");
+            db.update("update oms_order set create_time=now()-interval 1 hour where id=654");
+            initial = preview();
+            var rabbit = new org.springframework.amqp.rabbit.core.RabbitTemplate(broker);
+            rabbit.convertAndSend("mall.order.direct.ttl", "mall.order.cancel.ttl", 654L, message -> {
+                message.getMessageProperties().setExpiration("250");
+                return message;
+            });
+            Thread.sleep(250);
+            var result = close(Source.AGENT);
+            // Dedicated listener, one test at a time. Wait for the delivery even if Agent won.
+            try (var input = new java.io.RandomAccessFile(log.toFile(), "r")) {
+                input.seek(offset);
+                boolean processed = false;
+                for (int i=0; i<100 && !processed; i++) {
+                    Thread.sleep(100);
+                    String line;
+                    while ((line=input.readLine())!=null)
+                        if (line.contains("Timeout candidate processed")) processed=true;
+                }
+                assertTrue(processed);
+            }
+            once();
+            var expected = "CLOSED".equals(result.result()) ? "AGENT" : "SYSTEM_TIMEOUT";
+            assertEquals(expected, db.queryForObject("select close_source from oms_order where id=654", String.class));
+            assertEquals(expected, db.queryForObject("select operation_source from oms_order_operation where order_id=654", String.class));
         } finally {
             broker.destroy();
         }
