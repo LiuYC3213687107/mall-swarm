@@ -8,6 +8,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * Created by macro on 2019/4/8.
  */
 @Configuration
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+        name = "nova.l1.read.only", havingValue = "false", matchIfMissing = true)
 @EnableScheduling
 public class SpringTaskConfig {
 }
